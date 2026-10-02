@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pt
+*.safetensors
+checkpoints/
+wandb/
+.DS_Store
+.venv/
+results/*/detector/
+results/*/attacker/
+results/rq3_runs/
