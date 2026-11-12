@@ -1,0 +1,17 @@
+seed: 0
+seeds: [0]
+dataset: andythetechnerd03/AI-human-text
+n_train: 200
+n_val: 50
+n_test: 100
+detector_model: distilbert-base-uncased
+policy_model: Qwen/Qwen2.5-0.5B-Instruct
+ppl_model: gpt2
+max_new_tokens: 32
+lambda_q: 0.5
+beta: 0.1
+ppo: {lr: 1.0e-5, batch_size: 8, mini_batch_size: 4, steps: 5}
+lora: {r: 16, alpha: 32}
+n_hard: 20
+det_batch_size: 4
+det_epochs: 1
