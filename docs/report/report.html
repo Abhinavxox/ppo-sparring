@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ppo sparring</title>
+<style>
+@page { size: 8.5in 11in; margin: 1in; }
+body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.45; color: #000; }
+h1 { font-size: 22pt; font-weight: 700; margin: 0 0 4px; }
+h2 { font-size: 15pt; font-weight: 700; margin: 26px 0 6px; page-break-after: avoid; }
+h3 { font-size: 12pt; font-weight: 700; margin: 16px 0 4px; page-break-after: avoid; }
+p { margin: 0 0 9px; }
+ul, ol { margin: 0 0 9px; padding-left: 22px; } li { margin-bottom: 3px; }
+code { font-family: "Courier New", monospace; font-size: 10pt; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; font-size: 10pt; page-break-inside: avoid; }
+th, td { border: 1px solid #999; padding: 4px 7px; text-align: left; vertical-align: top; }
+th { background: #eee; }
+pre { page-break-inside: avoid; font-family: "Courier New", monospace; font-size: 9.5pt; background: #f3f3f3; padding: 8px 10px; margin: 6px 0 12px; white-space: pre-wrap; }
+</style></head><body>
+
+<h1>ppo sparring</h1>
+
+<h2>1. what this is</h2>
+<p>the idea in one line: train a small language model with ppo to fool an ai text detector, then use the text it writes to retrain the detector, and see if the detector gets stronger than it would from cheaper attacks like paraphrasing</p>
+<p>so the attacker is not the goal. its a sparring partner for the detector, thats where the name comes from</p>
+<p>this is research work i did from 2 oct to 30 nov 2026. i did not finish it. college work took over most of my time near the end so i couldnt get to the real experiments. i am submitting what i have done till now, which is the research, the plan and a pipeline that runs end to end on a small smoke test</p>
+<p>the repo is <b>https://github.com/Abhinavxox/ppo-sparring</b></p>
+
+<h2>2. where it came from</h2>
+<p>this didnt start from zero. it grows out of an older course project with k. tejo vardhan and n. k. singh, "enhancing ai text generation to surpass detection: a ppo reinforcement learning approach". both the old paper and the old proposal are in <code>docs/prior/</code></p>
+<p>that project proposed a ppo attacker but never really built it. when i went back to the old notebook i found the main problem: the reward came from the dataset label, not from text the model wrote. the model never generated anything while training. so it was not rl at all. fixing that one thing is what makes it real</p>
+<p>the old project also only cared about beating the detector. this time i flipped it and asked how the attack can make detectors better</p>
+
+<h2>3. talking with the ga</h2>
+<p>i had left this idea for a long time. i had a conversation with the ga and that is what got me to restart it. they helped me see that the old work was worth picking up again, and that the way to do it is research first, then a plan, then small code, not jump into training models</p>
+<p>after that talk i went back to the literature properly and that changed the direction of the whole thing (section 4). i have good findings now and i know how to proceed, i just ran out of time this semester</p>
+
+<h2>4. research, what i found</h2>
+<p>i spent most of october reading. the notes are in <code>notes/lit/</code>, split into attacks, robust detectors and foundations. every citation i used i checked against arxiv or the acl anthology, and the ones i couldnt confirm are marked UNVERIFIED in the notes</p>
+
+<h3>detectors are easy to break</h3>
+<ul>
+<li>just paraphrasing dropped detectgpt from 70.3% to 4.6% detection at 1% false positive rate (krishna et al. 2023, dipper)</li>
+<li>nicks et al. (iclr 2024) fine tuned llama-2-7b against a detector in under a day and pushed its auroc down to 0.30, and it transferred to other detectors</li>
+<li>since 2025 there are grpo trained evaders (authormist, stealthrl, shade) with even lower detection</li>
+<li>raid (dugan et al. 2024) shows detectors failing under 11 kinds of attack</li>
+</ul>
+
+<h3>the big finding: my first idea was already done</h3>
+<p>the idea "train a ppo attacker and use it to make the detector stronger" is basically <b>radar</b> (hu, chen, ho, neurips 2023). they train a paraphraser with ppo against a roberta detector and retrain the detector on it in a loop. outfox (aaai 2024) does the same with prompting, greater (acl 2025) with token edits</p>
+<p>this was a bit of a shock but it was the most useful thing i found. if i had started coding first i would have built radar again without knowing</p>
+
+<h3>the gap</h3>
+<p>every one of those papers picks <b>one</b> kind of hard example and tests against the same kind. nobody compares them. so if you want to harden a detector you cant tell from the literature:</p>
+<ol>
+<li>which source of hard examples gives the most robustness per sample</li>
+<li>if it carrys over to attacks the detector never saw</li>
+<li>what it costs in false alarms on human text</li>
+</ol>
+<table>
+<tr><th>prior work</th><th>hard examples from</th><th>retrains detector</th><th>compares sources</th><th>held out attacks</th></tr>
+<tr><td>radar (neurips 2023)</td><td>ppo paraphraser</td><td>yes</td><td>no</td><td>partly</td></tr>
+<tr><td>outfox (aaai 2024)</td><td>prompting</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>zhou et al. (lrec-coling 2024)</td><td>perturbation</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>greater (acl 2025)</td><td>token perturbation</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>nicks et al. (iclr 2024)</td><td>dpo generator</td><td>no</td><td>-</td><td>-</td></tr>
+<tr><td>stealthrl / authormist / shade</td><td>grpo paraphraser</td><td>no</td><td>-</td><td>-</td></tr>
+<tr><td><b>this work</b></td><td><b>4 sources, same budget</b></td><td><b>yes</b></td><td><b>yes</b></td><td><b>yes (raid)</b></td></tr>
+</table>
+<p>so the question became: is an expensive rl attacker even worth training, or is cheap paraphrasing enough. thats a useful answer either way</p>
+
+<h3>other things i found</h3>
+<ul>
+<li>ppo is still fine. xu et al. (icml 2024) show ppo is competitive with dpo when tuned well, and using ppo keeps it comparable to radar</li>
+<li>the old proposal had wrong references. "ouyang et al. 2023" was two papers mixed (ziegler 2019 and ouyang 2022), the token level feedback paper is li et al. naacl 2024 not kim et al., and a couple of author lists were wrong. i fixed them</li>
+<li>small models (0.5 to 1.5b with lora) can keep the whole study on one gpu. none of the rl attack papers do that</li>
+</ul>
+
+<h2>5. the plan</h2>
+<p>written in <code>PROPOSAL.md</code> and <code>PLAN.md</code> before any code. one detector, one data pool, and four ways to make hard examples, each adding the same number N of samples</p>
+<table>
+<tr><th>arm</th><th>how the hard examples are made</th></tr>
+<tr><td>S0 none</td><td>baseline detector</td></tr>
+<tr><td>S1 paraphrase</td><td>rewrite ai text with a paraphraser</td></tr>
+<tr><td>S2 prompt</td><td>ask the llm to "write like a human"</td></tr>
+<tr><td>S3 perturbation</td><td>token or character edits, homoglyphs, synonym swaps</td></tr>
+<tr><td>S4 rl attacker</td><td>small llm trained with ppo against the detector, then frozen and sampled</td></tr>
+</table>
+<p>research questions:</p>
+<ol>
+<li>how much does each source drop the detector's tpr at 1% fpr</li>
+<li>(main) which source at equal N gives best robustness on held out attacks</li>
+<li>what does hardening cost in false positives on human text</li>
+<li>does the hardening survive a new attacker trained after it</li>
+</ol>
+<p>the reward for the attacker is kept simple:</p>
+<pre>R(x) = (1 - p_AI(x)) + lambda_q * R_quality(x)
+R_quality = - repeated 3-grams - perplexity over a limit
+plus a KL penalty to a frozen copy of the model so the text stays readable</pre>
+
+<h2>6. what i built</h2>
+<p>after the plan i wrote the code in small pieces in november. first the interfaces in <code>src/INTERFACES.md</code> so every module has a clear contract, then one module at a time</p>
+<table>
+<tr><th>file</th><th>what it does</th><th>state</th></tr>
+<tr><td>src/data.py</td><td>load the human vs ai dataset, split, make prompts from human text openings</td><td>done</td></tr>
+<tr><td>src/detector.py</td><td>train distilbert detector, score text with p_AI</td><td>done, ran it</td></tr>
+<tr><td>src/reward.py</td><td>evasion + quality reward</td><td>written</td></tr>
+<tr><td>src/attack_ppo.py</td><td>trl ppo with a lora policy on qwen2.5-0.5b</td><td>written, not trained for real</td></tr>
+<tr><td>src/attack_baselines.py</td><td>paraphrase and prompt trick attacks</td><td>written</td></tr>
+<tr><td>src/evaluate.py</td><td>auroc, tpr at 1% fpr, perplexity, repetition</td><td>written</td></tr>
+<tr><td>src/retrain.py</td><td>retrain detector with hard examples added</td><td>written</td></tr>
+<tr><td>scripts/run_rq3.py</td><td>runs the main comparison end to end</td><td>written, not run</td></tr>
+</table>
+
+<h3>smoke run</h3>
+<p>to check the pipeline works i trained the detector on a tiny set on my m2 mac</p>
+<table>
+<tr><th>setting</th><th>value</th></tr>
+<tr><td>data</td><td>200 train, 50 val, 100 test</td></tr>
+<tr><td>model</td><td>distilbert, 1 epoch, batch 4, max len 256</td></tr>
+<tr><td>time</td><td>about 42 s, 22 s of it training</td></tr>
+<tr><td>auroc</td><td>0.892</td></tr>
+<tr><td>tpr at 1% fpr</td><td>0.70</td></tr>
+</table>
+<p>with only 100 test texts the tpr number is very noisy, so this is just proof the pipeline runs, its not a result. things that broke on the way: datasets and pyarrow needed pinning to work with numpy below 2, and batch 16 at length 512 ran out of memory on mps</p>
+
+<h2>7. what i learned</h2>
+<ul>
+<li>read before you build. the lit review told me my idea was radar, that saved me weeks</li>
+<li>the gap was not a new method, it was a missing comparison. sometimes the contribution is the fair test</li>
+<li>check the old work hard. the old project was not even rl because the model never generated</li>
+<li>check every citation. the old proposal had mixed up papers</li>
+<li>start tiny. a 42 second smoke run found two setup bugs before any real compute</li>
+</ul>
+
+<h2>8. what is left</h2>
+<ul>
+<li>actually train the ppo attacker and look at reward, kl and samples</li>
+<li>add the S3 perturbation arm to the code (its in the proposal but not built yet)</li>
+<li>run the full rq3 table with 3 seeds and the raid held out attacks</li>
+<li>re check the citing papers of radar and outfox, semantic scholar was rate limited</li>
+<li>talk about authorship with the old co-authors</li>
+</ul>
+<p>i will pick it up again when i have time. the plan is written so i can start from phase 3 straight away</p>
+
+<h2>9. commits</h2>
+<p>repo: https://github.com/Abhinavxox/ppo-sparring</p>
+{{COMMITS}}
+
+<h2>10. how to run it</h2>
+<pre>pip install -r requirements.txt
+echo "HF_TOKEN=your_token" &gt; .env
+python -m scripts.train_detector --config configs/smoke.yaml
+python -m scripts.train_attacker --config configs/base.yaml --detector &lt;path&gt;
+python -m scripts.run_rq3 --config configs/base.yaml --attacker &lt;path&gt;</pre>
+<p>ethics: this is defensive work. attacker weights are not released, only code and results</p>
+
+</body></html>
