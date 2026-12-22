@@ -5,14 +5,7 @@ import os, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
-rows = subprocess.check_output(['git', 'log', '--reverse', '--format=%ad|%s', '--date=format:%b %-d'], cwd=REPO, text=True).strip().split('\n')
-t = ['<table><tr><th>date</th><th>commit</th></tr>']
-for r in rows:
-    d, m = r.split('|', 1)
-    t.append(f'<tr><td style="white-space:nowrap">{d.lower()}</td><td>{m.lower()}</td></tr>')
-t.append('</table>')
-
-html = open(os.path.join(HERE, 'report.html')).read().replace('{{COMMITS}}', ''.join(t))
+html = open(os.path.join(HERE, 'report.html')).read()
 built = os.path.join(HERE, '_built.html')
 open(built, 'w').write(html)
 out = os.path.join(REPO, 'docs', 'ppo-sparring-report.pdf')
