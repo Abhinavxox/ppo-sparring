@@ -26,6 +26,16 @@ pre { page-break-inside: avoid; font-family: "Courier New", monospace; font-size
 <h2>2. where it came from</h2>
 <p>this didnt start from zero. it grows out of an older course project with k. tejo vardhan and n. k. singh, "enhancing ai text generation to surpass detection: a ppo reinforcement learning approach". both the old paper and the old proposal are in <code>docs/prior/</code></p>
 <p>that project proposed a ppo attacker but never really built it. when i went back to the old notebook i found the main problem: the reward came from the dataset label, not from text the model wrote. the model never generated anything while training. so it was not rl at all. fixing that one thing is what makes it real</p>
+<h3>the old paper had no real output</h3>
+<p>the old paper is attached at the end of this report as a reference (appendix). reading it again the main problem is the results section, it says things worked but it doesnt show the numbers that matter:</p>
+<ul>
+<li>the gptzero result literally says "bypass this detector at an impressive rate of X% (dummy data)". the number was never filled in</li>
+<li>the gltr result just says "a marked reduction in detection rates", no number at all</li>
+<li>there is no detection rate, no auroc, no before and after for the detector anywhere in the paper. so the main claim, that the text gets past detectors, is not backed by anything</li>
+<li>the numbers it does have are bleu, rouge, meteor and cosine against reference text, which dont measure detection. and the benchmark table shows the fine tuned model got worse (mmlu 49.3 to 35.6)</li>
+<li>and because the reward came from the label not from generated text, there was no real ppo output to measure in the first place</li>
+</ul>
+<p>so this time the rule is no claim without a measured number, and every run saves its config, git hash and metrics in <code>results/</code></p>
 <p>the old project also only cared about beating the detector. this time i flipped it and asked how the attack can make detectors better</p>
 
 <h2>3. talking with the ga</h2>
@@ -151,5 +161,8 @@ python -m scripts.train_detector --config configs/smoke.yaml
 python -m scripts.train_attacker --config configs/base.yaml --detector &lt;path&gt;
 python -m scripts.run_rq3 --config configs/base.yaml --attacker &lt;path&gt;</pre>
 <p>ethics: this is defensive work. attacker weights are not released, only code and results</p>
+
+<h2>appendix: the old paper</h2>
+<p>the next pages are the old paper "enhancing ai text generation to surpass detection: a ppo reinforcement learning approach" (k. tejo vardhan, abhinav pandey, n. k. singh), added here as it was, for reference. also in the repo at <code>docs/prior/portfolio_paper2.pdf</code>. see section 2 for what is missing in it</p>
 
 </body></html>
